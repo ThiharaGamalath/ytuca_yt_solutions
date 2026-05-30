@@ -1,0 +1,6 @@
+{
+  "name": "YTUCA YT Solution",
+  "description": "Premium monetized view platform with simultaneous Google account operator hubs and custom VPN verification criteria.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

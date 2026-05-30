@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net default catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper Primitives
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == "samwicks5740@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 256 &&
+             data.displayName is string && data.displayName.size() <= 256 &&
+             data.walletBalance is number && data.walletBalance >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (data.lastWatchedVideoId == null || (data.lastWatchedVideoId is string && data.lastWatchedVideoId.size() <= 128)) &&
+             (!('approved' in data) || data.approved is bool) &&
+             (!('joinRequestStatus' in data) || (data.joinRequestStatus is string && data.joinRequestStatus.size() <= 64));
+    }
+
+    function isValidCompletedWatch(data) {
+      return data.videoId is string && data.videoId.size() <= 128 &&
+             data.rewardAmount is number && data.rewardAmount >= 0 &&
+             data.completedAt is timestamp;
+    }
+
+    function isValidVideo(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.title is string && data.title.size() <= 256 &&
+             data.videoId is string && data.videoId.size() <= 64 &&
+             data.rewardAmount is number && data.rewardAmount >= 0 &&
+             data.targetCountry is string && data.targetCountry.size() <= 128 &&
+             data.duration is number && data.duration >= 0 &&
+             data.active is bool &&
+             data.addedBy is string && data.addedBy.size() <= 128 &&
+             data.createdAt is timestamp;
+    }
+
+    // Admins Collection
+    match /admins/{userId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Videos Campaign Catalog
+    match /videos/{videoId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(videoId) && isValidVideo(request.resource.data) && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() && isValidId(videoId) && isValidVideo(request.resource.data);
+      allow delete: if isAdmin() && isValidId(videoId);
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(request.resource.data) && request.resource.data.walletBalance == 0 && request.resource.data.createdAt == request.time && (
+        request.resource.data.approved == false ||
+        (request.resource.data.email == "samwicks5740@gmail.com" && request.resource.data.approved == true)
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) && 
+        isValidId(userId) && 
+        isValidUser(request.resource.data) && (
+          // Secure escalation checking
+          (request.resource.data.approved == resource.data.approved) && (
+            // Action: Submit Join Request (status to pending, balance unchanged)
+            (request.resource.data.joinRequestStatus == "pending" && request.resource.data.walletBalance == resource.data.walletBalance) ||
+            // Action: Profile change (no money change, status unchanged)
+            (request.resource.data.walletBalance == resource.data.walletBalance && request.resource.data.joinRequestStatus == resource.data.joinRequestStatus) ||
+            // Action: Watch Reward addition (assert atomic watch file creation matching reward increase)
+            (
+              request.resource.data.walletBalance > resource.data.walletBalance &&
+              request.resource.data.joinRequestStatus == resource.data.joinRequestStatus &&
+              request.resource.data.lastWatchedVideoId != null &&
+              existsAfter(/databases/$(database)/documents/users/$(userId)/completed_watches/$(request.resource.data.lastWatchedVideoId)) &&
+              getAfter(/databases/$(database)/documents/users/$(userId)/completed_watches/$(request.resource.data.lastWatchedVideoId)).data.rewardAmount == (request.resource.data.walletBalance - resource.data.walletBalance)
+            )
+          )
+        )
+      );
+    }
+
+    // Completed Watches Subcollection (under users)
+    match /users/{userId}/completed_watches/{videoId} {
+      allow get, list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(videoId) && isValidCompletedWatch(request.resource.data) && request.resource.data.videoId == videoId && request.resource.data.completedAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

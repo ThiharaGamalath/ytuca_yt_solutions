@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user wallet balance, display name, and registration metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique user ID from Firebase Auth." },
+        "email": { "type": "string", "format": "email", "description": "Email address of the user." },
+        "displayName": { "type": "string", "description": "Display name of the user." },
+        "photoURL": { "type": "string", "description": "Profile picture URL." },
+        "walletBalance": { "type": "number", "description": "The current virtual balance of the user." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when user was registered." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Timestamp of last balance or profile update." },
+        "approved": { "type": "boolean", "description": "Access allowed flag approved by Admin." },
+        "joinRequestStatus": { "type": "string", "enum": ["none", "pending", "approved", "rejected"], "description": "Join request process status." }
+      },
+      "required": ["uid", "email", "displayName", "walletBalance", "createdAt", "updatedAt"]
+    },
+    "CompletedWatch": {
+      "title": "Completed Video Watch",
+      "description": "Records that a user watched a video and claimed reward, preventing replay.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string", "description": "ID of the completed video." },
+        "rewardAmount": { "type": "number", "description": "The money amount credited to user wallet." },
+        "completedAt": { "type": "string", "format": "date-time", "description": "Timestamp when watch was completed." }
+      },
+      "required": ["videoId", "rewardAmount", "completedAt"]
+    },
+    "Admin": {
+      "title": "Admin Record",
+      "description": "Specifies user UIDs who have admin rights to manage videos and add other admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "User UID who is an admin." },
+        "email": { "type": "string", "format": "email", "description": "Email of the admin." },
+        "addedBy": { "type": "string", "description": "UID of the admin who added this profile." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When this admin was authorized." }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Video": {
+      "title": "YouTube Video Campaign",
+      "description": "Stores details of video, rewards, and VPN targeted country.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique video document ID." },
+        "title": { "type": "string", "description": "YouTube video title or campaign name." },
+        "videoId": { "type": "string", "description": "YouTube 11-char video code." },
+        "rewardAmount": { "type": "number", "description": "Payment amount given for watching completely." },
+        "targetCountry": { "type": "string", "description": "Inbuilt VPN country required to unlock this video." },
+        "duration": { "type": "number", "description": "Watch counter in seconds required before credit." },
+        "active": { "type": "boolean", "description": "Campaign active status." },
+        "addedBy": { "type": "string", "description": "Admin UID who posted this video." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When this campaign was created." }
+      },
+      "required": ["id", "title", "videoId", "rewardAmount", "targetCountry", "duration", "active", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Individual user profiles containing wallet levels."
+    },
+    "users/{userId}/completed_watches/{videoId}": {
+      "schema": "CompletedWatch",
+      "description": "Prevent duplicate plays: stores which videos the user completed."
+    },
+    "admins/{userId}": {
+      "schema": "Admin",
+      "description": "List of system operators with admin privileges."
+    },
+    "videos/{videoId}": {
+      "schema": "Video",
+      "description": "YouTube campaign catalogs requiring VPN country alignment."
+    }
+  }
+}
